@@ -1,0 +1,24 @@
+# Gizli bilgiler: asla repoya girmez
+.env
+*.env
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Çalışma çıktıları (loglar, yerel veritabanları, büyük ham veri)
+*.log
+*.sqlite
+*.db
+data/raw/
+
+
+# İşletim sistemi ve editör dosyaları
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
