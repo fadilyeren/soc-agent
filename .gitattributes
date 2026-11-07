@@ -1,0 +1,3 @@
+# Sysmon yapılandırması bayt bayt korunur (satır sonu dönüştürülmez).
+# Sysmon'un bildirdiği yapılandırma hash'i dosyanın SHA256'sıdır; dosya değişirse hash de değişir.
+lab/sysmon/*.xml -text
