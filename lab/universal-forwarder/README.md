@@ -34,6 +34,26 @@ Universal Forwarder varsayılan olarak düşük yetkili `NT SERVICE\SplunkForwar
 | Windows Defender/Operational | `wineventlog` | Defender tespitleri |
 | Sysmon/Operational | `sysmon` | 1 süreç oluşturma, 3 ağ bağlantısı, 11 dosya oluşturma |
 
+## Gürültü azaltma (tuning)
+
+**Sorun:** Forwarder, kullanmadığımız Windows girdi türlerinin yardımcı programlarını (`splunk-admon`, `splunk-regmon`, `splunk-netmon`, `splunk-MonitorNoHandle`, `splunk-powershell`) tanımlı bir girdi olmasa bile dakikada bir başlatıyordu. Programlar yapacak iş bulamayıp kapanıyor, Sysmon ise her başlatmayı kaydediyordu.
+
+**Nasıl bulundu:**
+1. Sysmon olaylarını programa göre saydık: süreç başlatma olaylarının %82'si forwarder'dan geliyordu.
+2. `btool` ile forwarder'da bu yardımcılar için tanımlı girdi olmadığını gördük.
+3. Sysmon'daki komut satırı ve üst süreç bilgisiyle hepsinin `splunkd.exe` tarafından, parametresiz ve dakikada bir başlatıldığını doğruladık.
+
+**Çözüm:** `inputs.conf` içinde bu girdi türleri `disabled = 1` ve `interval = -1` ile kapatıldı. Sorun Sysmon'da gizlenmedi, kaynağında kesildi; Sysmon yapılandırmasında kör nokta açılmadı.
+
+**Sonuç (2026-11-07):**
+
+| | Önce | Sonra |
+|---|---|---|
+| Forwarder yardımcılarının başlatılması | dakikada 6 | 0 |
+| Sysmon olayları (10 dakikada) | yalnızca olay 1 için ~80 | toplam 7 |
+
+Pozitif kontrol: VM'de açılan Not Defteri Sysmon olay 1 olarak Splunk'ta görüldü; veri akışı bozulmadı.
+
 ## Kurulum
 
 Ön koşullar (host):

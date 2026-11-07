@@ -39,7 +39,7 @@ Sysmon64.exe -c \\VBOXSVR\socagent_lab\sysmon\sysmonconfig.xml
 
 ## Planlanan özelleştirmeler
 
-- Gürültüyü ölçerek azaltmak. İlk ölçümde (2026-11-07) olay 1 gürültüsünün çoğu VM'den kaldırılan eski Splunk Enterprise'dan geliyordu; o kaynak artık yok. Olay 13'ün çoğu Windows telemetrisinden (`CompatTelRunner.exe`) geliyor. Hariç tutma kuralları yalnızca ölçümle doğrulanmış kaynaklar için, dar tutularak (tam program yolu, gerekirse olay türü ve üst süreç koşuluyla) yazılır; geniş klasör hariç tutmaları kör nokta yaratır.
+- Gürültüyü ölçerek azaltmak. İlk ölçümde (2026-11-07) olay 1 gürültüsünün çoğu VM'den kaldırılan eski Splunk Enterprise'dan geliyordu; o kaynak artık yok. Kalan gürültü forwarder'ın kendi yardımcılarıydı; Sysmon'da değil, forwarder'da kapatılarak çözüldü (ayrıntı: `lab/universal-forwarder/README.md`). Olay 13'ün çoğu Windows telemetrisinden (`CompatTelRunner.exe`) geliyor. Hariç tutma kuralları yalnızca ölçümle doğrulanmış kaynaklar için, dar tutularak (tam program yolu, gerekirse olay türü ve üst süreç koşuluyla) yazılır; geniş klasör hariç tutmaları kör nokta yaratır.
 - Tespit senaryolarına göre gerekli olay türlerini (ör. olay 10) seçici olarak açmayı değerlendirmek.
 
 Değişiklik yapılırsa bu README'deki kaynak tablosuna "değiştirildi" notu ve yapılan değişikliklerin listesi eklenmeli (lisansın kaynak belirtme şartı).
