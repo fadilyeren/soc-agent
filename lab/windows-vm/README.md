@@ -22,6 +22,10 @@ Betik ayarı açar, zararsız ve işaretli bir test komutu çalıştırır (`SOC
 index=wineventlog earliest=-15m "SOCAGENT-4104-TEST"
 ```
 
+**Doğrulama (2026-11-07):** Splunk'ta iki 4104 olayı görüldü:
+- Test komutu (`Write-Output 'SOCAGENT-4104-TEST-...'`), Level 5 (bilgi).
+- Betiğin kendisi, **Level 3 (uyarı)**. PowerShell'in yerleşik "şüpheli kod" denetimi, kayıt ayarlarını değiştiren kodu ayar kapalıyken bile uyarı olarak kaydeder. Saldırganlar izlerini gizlemek için bu ayarı kapatmaya çalıştığından (MITRE ATT&CK: Impair Defenses), bu davranış ayrıca bir tespit fırsatıdır.
+
 **Bilinmesi gerekenler:**
 - Ayar yalnızca yeni başlayan PowerShell süreçlerinde geçerlidir.
 - Bu ayar Windows PowerShell 5.1 içindir. PowerShell 7 ayrı bir yol ve ayrı bir günlük (`PowerShellCore/Operational`) kullanır.
