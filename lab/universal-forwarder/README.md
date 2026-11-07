@@ -15,7 +15,13 @@ Universal Forwarder  ── TCP 9997 ──▶        Splunk Enterprise
 | `soc_lab_forwarder/default/inputs.conf` | Hangi Windows günlüklerinin toplanacağı ve hangi index'e gideceği |
 | `soc_lab_forwarder/default/outputs.conf` | Logların gönderileceği adres (`192.168.56.1:9997`) |
 | `soc_lab_forwarder/default/app.conf` | Uygulamanın adı ve sürümü |
-| `kur.ps1` | Uygulamayı VM'deki forwarder'a kopyalayıp servisi yeniden başlatan betik |
+| `kur.ps1` | Uygulamayı VM'deki forwarder'a kopyalar, servis hesabına günlük okuma izni verir, servisi yeniden başlatır ve sonucu kontrol eder |
+
+## Servis hesabı ve izinler
+
+Universal Forwarder varsayılan olarak düşük yetkili `NT SERVICE\SplunkForwarder` hesabıyla çalışır. Bu hesap Sysmon günlüğünü okuyamaz; forwarder günlüğünde `errorCode=5` (erişim engellendi) hatası görülür.
+
+`kur.ps1` bu hesabı Windows'un **Event Log Readers** grubuna ekler. Bu grup olay günlüklerini yalnızca okuma izni verir. Forwarder'ı Local System (tam yetki) ile çalıştırmak da sorunu çözerdi, ama ihtiyaç duyduğundan fazla yetki verirdi (en az yetki ilkesi).
 
 ## Toplanan loglar
 
