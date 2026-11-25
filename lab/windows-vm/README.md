@@ -1,6 +1,6 @@
 # Windows VM ayarları
 
-Windows 10 kurban VM'inde, daha iyi görünürlük için yapılan günlük (log) ayarları. Her ayar bir betikle yapılır; betikler VM içinden, salt okunur paylaşılan klasörden (`\\VBOXSVR\socagent_lab`) yönetici PowerShell'de çalıştırılır.
+Windows 10 kurban VM'inde, daha iyi görünürlük için yapılan günlük (log) ayarları. Her ayar bir betikle yapılır; betikler VM içinden, salt okunur paylaşılan klasörden (`\\VBOXSVR\homelab`) yönetici PowerShell'de çalıştırılır.
 
 | Betik | Ne açar | Splunk'ta nerede görünür |
 |---|---|---|
@@ -13,7 +13,7 @@ Windows 10 kurban VM'inde, daha iyi görünürlük için yapılan günlük (log)
 **Nasıl açılır:**
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File \\VBOXSVR\socagent_lab\windows-vm\powershell-kaydi.ps1
+powershell -ExecutionPolicy Bypass -File \\VBOXSVR\homelab\windows-vm\powershell-kaydi.ps1
 ```
 
 Betik ayarı açar, zararsız ve işaretli bir test komutu çalıştırır (`SOCAGENT-4104-TEST-...`) ve bunun Olay 4104 olarak kaydedildiğini kontrol eder. Ardından Splunk'ta işaretle aranır:

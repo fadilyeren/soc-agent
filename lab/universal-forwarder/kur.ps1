@@ -1,7 +1,7 @@
 ﻿# SOC Agent lab: soc_lab_forwarder uygulamasını Universal Forwarder'a kurar.
 #
 # Nerede çalışır : Windows VM içinde, YÖNETİCİ olarak açılmış PowerShell'de.
-# Nasıl çalışır  : powershell -ExecutionPolicy Bypass -File \\VBOXSVR\socagent_lab\universal-forwarder\kur.ps1
+# Nasıl çalışır  : powershell -ExecutionPolicy Bypass -File \\VBOXSVR\homelab\universal-forwarder\kur.ps1
 # Ne yapar       : 1) soc_lab_forwarder klasörünü forwarder'ın apps klasörüne kopyalar
 #                  2) forwarder servis hesabına olay günlüklerini OKUMA izni verir
 #                     ("Event Log Readers" grubu; en az yetki ilkesi, yönetici yapmaz)

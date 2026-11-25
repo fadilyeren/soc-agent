@@ -66,7 +66,7 @@ VM'de:
 2. Yönetici PowerShell'de çalıştır (lab klasörü VM'e salt okunur paylaşım olarak bağlı):
 
    ```powershell
-   powershell -ExecutionPolicy Bypass -File \\VBOXSVR\socagent_lab\universal-forwarder\kur.ps1
+   powershell -ExecutionPolicy Bypass -File \\VBOXSVR\homelab\universal-forwarder\kur.ps1
    ```
 
 3. Host'taki Splunk'ta kontrol et:

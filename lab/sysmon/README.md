@@ -34,7 +34,7 @@ Sysmon64.exe -c | Select-String "Config hash"
 Bu dosya değiştirilirse VM'e paylaşılan klasörden uygulanır (yönetici PowerShell):
 
 ```powershell
-Sysmon64.exe -c \\VBOXSVR\socagent_lab\sysmon\sysmonconfig.xml
+Sysmon64.exe -c \\VBOXSVR\homelab\sysmon\sysmonconfig.xml
 ```
 
 ## Planlanan özelleştirmeler

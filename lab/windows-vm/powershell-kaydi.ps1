@@ -1,7 +1,7 @@
 ﻿# SOC Agent lab: PowerShell Script Block Logging'i açar (Olay 4104).
 #
 # Nerede çalışır : Windows VM içinde, YÖNETİCİ olarak açılmış PowerShell'de.
-# Nasıl çalışır  : powershell -ExecutionPolicy Bypass -File \\VBOXSVR\socagent_lab\windows-vm\powershell-kaydi.ps1
+# Nasıl çalışır  : powershell -ExecutionPolicy Bypass -File \\VBOXSVR\homelab\windows-vm\powershell-kaydi.ps1
 # Ne yapar       : 1) Script Block Logging ilkesini kayıt defterinde açar
 #                     (Grup İlkesi'ndeki "Turn on PowerShell Script Block Logging" ayarının karşılığı)
 #                  2) Yeni bir PowerShell sürecinde zararsız, işaretli bir test komutu çalıştırır
