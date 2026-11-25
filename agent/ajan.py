@@ -2,10 +2,15 @@
 ve sonunda kanıtlı bir JSON hüküm üretir.
 
 Çalıştırma (proje klasöründen):
-    .venv\\Scripts\\python.exe agent\\ajan.py
+    .venv\\Scripts\\python.exe agent\\ajan.py liste
+    .venv\\Scripts\\python.exe agent\\ajan.py arastir --uyari "Encoded PowerShell"
+    .venv\\Scripts\\python.exe agent\\ajan.py gecmis
+    .venv\\Scripts\\python.exe agent\\ajan.py -h        (yardım)
 """
 
+import argparse
 import json
+import re
 
 import denetim
 from araclar import ARAC_TANIMLARI, araci_calistir
@@ -109,19 +114,87 @@ def hukmu_dogrula(metin):
     return hukum
 
 
-if __name__ == "__main__":
-    model = SahteModel()
-    print(f"Model: {model.ad}\n")
+# ---------------------------------------------------------------------------
+# Komut satırı arayüzü (CLI)
+# ---------------------------------------------------------------------------
 
-    # Son 24 saatte sonuç üreten ilk uyarıyı bulup onu araştırıyoruz.
+# Kullanılabilir modeller: komut satırındaki ad -> modeli üreten sınıf.
+# Gerçek model eklenince buraya "haiku" satırı gelecek.
+MODELLER = {"sahte": SahteModel}
+
+ZAMAN_KALIBI = re.compile(r"^-\d+[mhd]$")  # ör. -15m, -24h, -7d
+
+
+def komut_liste(argumanlar):
+    """Uyarı tanımlarını ve verilen zaman aralığında kaçar sonuç ürettiklerini listeler."""
+    print(f"Uyarılar ({argumanlar.zaman} – şimdi):")
     for uyari in uyari_tanimlari():
-        sonuclar = splunk_ara(uyari["spl"], baslangic="-24h")
+        adet = len(splunk_ara(uyari["spl"], baslangic=argumanlar.zaman))
+        print(f"  [{uyari['onem']:>6}] {uyari['ad']}: {adet} sonuç")
+
+
+def komut_arastir(argumanlar):
+    """Adı verilen uyarıyı (veya sonuç üreten ilk uyarıyı) seçilen modelle araştırır."""
+    model = MODELLER[argumanlar.model]()
+    print(f"Model: {model.ad}")
+
+    uyarilar = uyari_tanimlari()
+    if argumanlar.uyari:
+        # Tam ad yazmak zorunda kalmamak için büyük/küçük harf duyarsız parça eşleşmesi.
+        aranan = argumanlar.uyari.lower()
+        uyarilar = [u for u in uyarilar if aranan in u["ad"].lower()]
+        if len(uyarilar) != 1:
+            adlar = [u["ad"] for u in uyarilar] or "hiçbiri"
+            print(f'"{argumanlar.uyari}" tek bir uyarıyla eşleşmeli; eşleşenler: {adlar}')
+            return
+
+    for uyari in uyarilar:
+        sonuclar = splunk_ara(uyari["spl"], baslangic=argumanlar.zaman)
         if sonuclar:
-            print(f"Araştırılan uyarı: {uyari['ad']} ({len(sonuclar)} olay)")
+            print(f"Araştırılan uyarı: {uyari['ad']} ({len(sonuclar)} olay, {argumanlar.zaman})\n")
             hukum = uyariyi_arastir(uyari, sonuclar, model)
             print("\nHüküm:")
             print(json.dumps(hukum, ensure_ascii=False, indent=2))
-            break
-    else:
-        # for döngüsünün "else" kısmı, döngü break olmadan biterse çalışır.
-        print("Son 24 saatte sonuç üreten uyarı yok.")
+            return
+    print(f"{argumanlar.zaman} aralığında sonuç üreten uyarı yok.")
+
+
+def komut_gecmis(argumanlar):
+    """Denetim kaydındaki son araştırmaları gösterir."""
+    for satir in denetim.son_arastirmalar(argumanlar.adet):
+        print(satir)
+
+
+def zaman_turu(metin):
+    """argparse için: --zaman değerinin biçimini kontrol eder."""
+    if not ZAMAN_KALIBI.match(metin):
+        raise argparse.ArgumentTypeError("biçim -15m, -24h veya -7d gibi olmalı")
+    return metin
+
+
+def main():
+    # argparse: Python'un komut satırı argümanlarını okuyan hazır modülü.
+    # Yardım metnini de kendisi üretir: "python agent\ajan.py -h"
+    ayristirici = argparse.ArgumentParser(description="SOC Agent: Splunk uyarılarını araştıran ajan")
+    alt_komutlar = ayristirici.add_subparsers(dest="komut", required=True)
+
+    liste = alt_komutlar.add_parser("liste", help="uyarıları ve sonuç sayılarını listele")
+    liste.add_argument("--zaman", type=zaman_turu, default="-24h", help="ör. -24h (varsayılan), -7d")
+    liste.set_defaults(fonksiyon=komut_liste)
+
+    arastir = alt_komutlar.add_parser("arastir", help="bir uyarıyı araştır")
+    arastir.add_argument("--uyari", help='uyarı adının bir parçası, ör. "Encoded PowerShell"')
+    arastir.add_argument("--zaman", type=zaman_turu, default="-24h", help="ör. -24h (varsayılan), -7d")
+    arastir.add_argument("--model", choices=MODELLER.keys(), default="sahte", help="varsayılan: sahte")
+    arastir.set_defaults(fonksiyon=komut_arastir)
+
+    gecmis = alt_komutlar.add_parser("gecmis", help="denetim kaydındaki son araştırmalar")
+    gecmis.add_argument("--adet", type=int, default=5, help="kaç kayıt (varsayılan 5)")
+    gecmis.set_defaults(fonksiyon=komut_gecmis)
+
+    argumanlar = ayristirici.parse_args()
+    argumanlar.fonksiyon(argumanlar)  # seçilen alt komutun fonksiyonunu çalıştır
+
+
+if __name__ == "__main__":
+    main()

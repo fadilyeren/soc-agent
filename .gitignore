@@ -13,7 +13,7 @@ __pycache__/
 *.log
 *.sqlite
 *.db
-data/raw/
+data/
 
 
 # İşletim sistemi ve editör dosyaları

@@ -97,16 +97,24 @@ def arastirma_bitir(arastirma_id, hukum):
         )
 
 
-if __name__ == "__main__":
-    # Son 5 araştırmayı ve adım sayılarını göster.
+def son_arastirmalar(adet=5):
+    """Son araştırmaları, her biri tek satırlık metin olarak döner."""
     with baglan() as baglanti:
         satirlar = baglanti.execute(
             """
             SELECT a.id, a.baslangic, a.uyari_adi, a.model, a.hukum, COUNT(d.id)
             FROM arastirmalar a LEFT JOIN adimlar d ON d.arastirma_id = a.id
-            GROUP BY a.id ORDER BY a.id DESC LIMIT 5
-            """
+            GROUP BY a.id ORDER BY a.id DESC LIMIT ?
+            """,
+            (adet,),
         ).fetchall()
+    return [
+        f"#{id_} {baslangic} | {uyari_adi} | {model} | {hukum} | {adim_sayisi} adım"
+        for id_, baslangic, uyari_adi, model, hukum, adim_sayisi in satirlar
+    ]
+
+
+if __name__ == "__main__":
     print(f"Veritabanı: {VERITABANI}\n")
-    for id_, baslangic, uyari_adi, model, hukum, adim_sayisi in satirlar:
-        print(f"#{id_} {baslangic} | {uyari_adi} | {model} | {hukum} | {adim_sayisi} adım")
+    for satir in son_arastirmalar():
+        print(satir)
