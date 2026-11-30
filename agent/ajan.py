@@ -28,20 +28,34 @@ GECERLI_HUKUMLER = ["gercek_tehdit", "zararsiz_ama_dogru_tespit", "yanlis_alarm"
 SISTEM_TALIMATI = """Sen Tier-1 SOC analistisin. Sana Splunk'tan gelen bir güvenlik uyarısı verilecek.
 Araçları kullanarak uyarıyı araştır. Kanıtı olmayan iddiada bulunma.
 Emin değilsen "insana_yukselt" de; gerçek bir saldırıyı kaçırmak yanlış alarmdan pahalıdır.
-Bitirdiğinde yalnızca şu alanları içeren bir JSON yaz: hukum, guven, onem, ozet,
-kanitlar, mitre, onerilen_aksiyonlar, acik_sorular."""
+
+Bitirdiğinde başka hiçbir metin eklemeden yalnızca şu biçimde bir JSON yaz:
+{
+  "hukum": "gercek_tehdit" | "zararsiz_ama_dogru_tespit" | "yanlis_alarm" | "insana_yukselt",
+  "guven": 0 ile 1 arasında bir sayı (ör. 0.85),
+  "onem": "kritik" | "yuksek" | "orta" | "dusuk",
+  "ozet": "2-3 cümle",
+  "kanitlar": ["her madde hangi araç sonucuna dayandığını söylesin"],
+  "mitre": ["T1059.001 - kısa gerekçe"],
+  "onerilen_aksiyonlar": ["..."],
+  "acik_sorular": ["..."]
+}
+"hukum" ve "onem" alanlarına yukarıdaki değerlerden birini tam olarak bu yazımla koy.
+Hüküm anlamları: gercek_tehdit = kötü niyetli etkinlik; zararsiz_ama_dogru_tespit = kural doğru
+çalıştı ama etkinliğin meşru olduğu kanıtlandı (ör. bilinen yönetici işi); yanlis_alarm = kural
+yanlış şeyi yakaladı; insana_yukselt = kanıt yetersiz ya da çelişkili."""
 
 
-def uyariyi_arastir(uyari, uyari_sonuclari, model):
+def uyariyi_arastir(uyari, uyari_sonuclari, model, zaman="-24h"):
     """Tek bir uyarıyı araştırır, her adımı denetim kaydına yazar ve hükmü (dict) döner."""
     arastirma_id = denetim.arastirma_baslat(uyari["ad"], model.ad)
-    hukum = _arastir(arastirma_id, uyari, uyari_sonuclari, model)
+    hukum = _arastir(arastirma_id, uyari, uyari_sonuclari, model, zaman)
     denetim.arastirma_bitir(arastirma_id, hukum)
     print(f"\n(Denetim kaydı: araştırma #{arastirma_id})")
     return hukum
 
 
-def _arastir(arastirma_id, uyari, uyari_sonuclari, model):
+def _arastir(arastirma_id, uyari, uyari_sonuclari, model, zaman):
     """Asıl araştırma döngüsü. Başındaki "_", bu fonksiyonun yalnızca bu dosyada
     kullanılmak için yazıldığını belirten bir Python geleneğidir."""
     # Konuşma geçmişi: modele her turda baştan sona tamamı gönderilir.
@@ -49,6 +63,10 @@ def _arastir(arastirma_id, uyari, uyari_sonuclari, model):
         f"Uyarı adı: {uyari['ad']}\n"
         f"Önem: {uyari['onem']}\n"
         f"Tespit SPL'i: {uyari['spl']}\n"
+        # Zaman aralığını söylemezsek model aramalarında varsayılan son 24 saate bakar
+        # ve daha eski olayları hiç göremez (ilk gerçek testte yaşandı).
+        f"Uyarının zaman aralığı: {zaman} – şimdi. splunk_ara ile ararken "
+        f'baslangic="{zaman}" ver; vermezsen yalnızca son 24 saate bakılır.\n'
         f"Uyarının bulduğu olaylar (ilk 5):\n"
         f"{json.dumps(uyari_sonuclari[:5], ensure_ascii=False, indent=2)}"
     )
@@ -75,7 +93,7 @@ def _arastir(arastirma_id, uyari, uyari_sonuclari, model):
                 denetim.adim_kaydet(arastirma_id, tur, "arac_istegi",
                                     {"arac": blok["name"], "girdi": blok["input"]})
                 sonuc = araci_calistir(blok["name"], blok["input"])
-                print(f"  [tur {tur}] sonuç: {sonuc.get('toplam_sonuc', sonuc.get('hata'))}")
+                print(f"  [tur {tur}] sonuç: {sonuc.get('toplam_sonuc', sonuc.get('hata', 'tamam'))}")
                 denetim.adim_kaydet(arastirma_id, tur, "arac_sonucu", sonuc)
                 arac_sonuclari.append(
                     {
@@ -84,6 +102,12 @@ def _arastir(arastirma_id, uyari, uyari_sonuclari, model):
                         "content": json.dumps(sonuc, ensure_ascii=False),
                     }
                 )
+        if tur == EN_FAZLA_TUR - 1:
+            # Sıradaki tur son tur. Model araştırmaya devam edip hiç hüküm vermeden
+            # sınırı doldurmasın diye uyarıyoruz (ilk testte bir uyarıda yaşandı).
+            arac_sonuclari.append({"type": "text", "text": (
+                "Bu son tur: artık araç isteme. Elindeki kanıtlarla hükmünü JSON olarak yaz."
+            )})
         mesajlar.append({"role": "user", "content": arac_sonuclari})
 
     # Tur sınırı doldu ve hâlâ hüküm yok: kapatmıyoruz, insana yükseltiyoruz.
@@ -155,7 +179,7 @@ def komut_arastir(argumanlar):
         sonuclar = splunk_ara(uyari["spl"], baslangic=argumanlar.zaman)
         if sonuclar:
             print(f"Araştırılan uyarı: {uyari['ad']} ({len(sonuclar)} olay, {argumanlar.zaman})\n")
-            hukum = uyariyi_arastir(uyari, sonuclar, model)
+            hukum = uyariyi_arastir(uyari, sonuclar, model, argumanlar.zaman)
             print("\nHüküm:")
             print(json.dumps(hukum, ensure_ascii=False, indent=2))
             return

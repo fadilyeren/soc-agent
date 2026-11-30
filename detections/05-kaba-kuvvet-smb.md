@@ -23,10 +23,10 @@ Kali (192.168.56.50) → Windows VM (192.168.56.102), yalnızca host-only ağ:
 
 ```bash
 printf '%s\n' password 123456 admin letmein qwerty Welcome1 Passw0rd summer2024 winter2024 dragon monkey football iloveyou abc123 changeme > ~/parolalar.txt
-nxc smb 192.168.56.102 -u fadil -p ~/parolalar.txt
+nxc smb 192.168.56.102 -u <kullanici> -p ~/parolalar.txt
 ```
 
-Hydra v9.7 önce denendi, SMB modülü modern SMBv2/3 ile anlaşamadı (`[ERROR] invalid reply from target`); netexec kullanıldı. `fadil` hesabı 10 denemeden sonra Windows'un varsayılan kilitleme politikasıyla kilitlendi; tekrar testleri var olmayan `testuser` ile yapıldı (kilitlenmez, yine 4625 üretir).
+Hydra v9.7 önce denendi, SMB modülü modern SMBv2/3 ile anlaşamadı (`[ERROR] invalid reply from target`); netexec kullanıldı. `<kullanici>` hesabı 10 denemeden sonra Windows'un varsayılan kilitleme politikasıyla kilitlendi; tekrar testleri var olmayan `testuser` ile yapıldı (kilitlenmez, yine 4625 üretir).
 
 ## SPL
 
@@ -66,7 +66,7 @@ Splunk Save As → Alert:
 
 | Adım | Saat (2026-11-22) | Sonuç |
 |---|---|---|
-| Saldırı 1 (`fadil`) | 19:01 | 11 adet 4625 (Type 3) + 1 adet 4740; hesap kilitlendi |
+| Saldırı 1 (`<kullanici>`) | 19:01 | 11 adet 4625 (Type 3) + 1 adet 4740; hesap kilitlendi |
 | Manuel tespit sorgusu | 19:52 | `192.168.56.50` count 27 |
 | Tekrar saldırı (`testuser`) + uyarı | 20:00 | Uyarı tetiklendi: Triggered Alerts, High, 20:00:01 |
 

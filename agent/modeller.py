@@ -99,8 +99,8 @@ class GeminiModel:
     3. Gelen cevabı yeniden Anthropic biçimine çevirip döner.
     """
 
-    # Ana model yoğunsa (503), kota dolduysa (429) veya kaldırıldıysa (404) sıradakini dener.
-    MODEL_SIRASI = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.8-flash"]
+    # Ana model yoğunsa (503), süre aştıysa (504), kota dolduysa (429) veya kaldırıldıysa (404) sıradakini dener.
+    MODEL_SIRASI = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.8-flash", "gemini-3.1-flash-lite"]
 
     def __init__(self):
         # Kütüphaneyi burada içe aktarıyoruz ki sahte modeli kullanan biri
@@ -111,7 +111,7 @@ class GeminiModel:
         self.types = types
         self.istemci = genai.Client(
             api_key=os.environ["GEMINI_API_KEY"],
-            http_options={"timeout": 60000},  # 60 sn içinde cevap gelmezse hata say
+            http_options={"timeout": 180000},  # 3 dk içinde cevap gelmezse hata say
         )
         self.ad = self.MODEL_SIRASI[0]
         self.arac_sayaci = 0  # her araç isteğine benzersiz bir id vermek için
@@ -127,8 +127,18 @@ class GeminiModel:
             automatic_function_calling=t.AutomaticFunctionCallingConfig(disable=True),
             temperature=0,  # aynı uyarıya mümkün olduğunca aynı cevap (tekrarlanabilirlik)
         )
-        cevap = self._gonder(self._gecmisi_cevir(mesajlar), ayarlar)
-        return self._cevabi_cevir(cevap)
+        # Gemini bazen hiçbir metin ya da araç isteği içermeyen boş bir cevap döner
+        # (ilk gerçek testte yaşandı). Boş cevabı hüküm saymak yerine 2 kez daha soruyoruz.
+        for deneme in range(3):
+            cevap = self._gonder(self._gecmisi_cevir(mesajlar), ayarlar)
+            sonuc = self._cevabi_cevir(cevap)
+            bos = all(b["type"] == "text" and not b["text"].strip() for b in sonuc["content"])
+            if not bos:
+                return sonuc
+            aday = cevap.candidates[0] if cevap.candidates else None
+            print(f"  [model] {self.ad} boş cevap döndü (bitiş nedeni: "
+                  f"{aday.finish_reason if aday else 'aday yok'}), tekrar soruluyor")
+        return sonuc
 
     # --- Gemini'ye gönderme (tekrar deneme ile) ---
 
@@ -147,7 +157,7 @@ class GeminiModel:
                     self.ad = model
                     return cevap
                 except errors.APIError as hata:
-                    if hata.code not in (404, 429, 500, 503):
+                    if hata.code not in (404, 429, 500, 503, 504):
                         raise  # beklenmeyen hata: gizlemiyoruz
                     print(f"  [model] {model}: {hata.code}")
         raise RuntimeError("Gemini'ye ulaşılamadı (tüm modeller ve denemeler başarısız).")
@@ -171,6 +181,7 @@ class GeminiModel:
         """
         t = self.types
         id_den_ada = {}
+        id_den_gemini_id = {}  # Gemini 3 her araç çağrısına kendi id'sini veriyor; sonuçla eşleşmeli
         icerik = []
         for mesaj in mesajlar:
             parcalar = []
@@ -182,13 +193,17 @@ class GeminiModel:
                         parcalar.append(t.Part(text=blok["text"]))
                     elif blok["type"] == "tool_use":
                         id_den_ada[blok["id"]] = blok["name"]
+                        id_den_gemini_id[blok["id"]] = blok.get("gemini_id")
                         parcalar.append(t.Part(
-                            function_call=t.FunctionCall(name=blok["name"], args=blok["input"]),
+                            function_call=t.FunctionCall(
+                                id=blok.get("gemini_id"), name=blok["name"], args=blok["input"]
+                            ),
                             # Gemini 3, kendi araç isteğini geri gönderirken bu imzayı istiyor.
                             thought_signature=blok.get("imza"),
                         ))
                     elif blok["type"] == "tool_result":
                         parcalar.append(t.Part(function_response=t.FunctionResponse(
+                            id=id_den_gemini_id[blok["tool_use_id"]],
                             name=id_den_ada[blok["tool_use_id"]],
                             response={"sonuc": json.loads(blok["content"])},
                         )))
@@ -200,6 +215,7 @@ class GeminiModel:
 
     def _cevabi_cevir(self, cevap):
         bloklar = []
+        metin = ""  # model uzun metni birkaç parçaya bölebilir; hepsini birleştiriyoruz
         aday = cevap.candidates[0] if cevap.candidates else None
         parcalar = (aday.content.parts or []) if aday and aday.content else []
         for parca in parcalar:
@@ -208,12 +224,17 @@ class GeminiModel:
                 bloklar.append({
                     "type": "tool_use",
                     "id": f"arac_{self.arac_sayaci}",
+                    "gemini_id": parca.function_call.id,
                     "name": parca.function_call.name,
                     "input": dict(parca.function_call.args or {}),
                     "imza": parca.thought_signature,
                 })
             elif parca.text and not parca.thought:
-                bloklar.append({"type": "text", "text": parca.text})
+                metin += parca.text
+
+        if metin.strip():
+            # Metni araç isteklerinin önüne koyuyoruz (model önce açıklar, sonra araç ister).
+            bloklar.insert(0, {"type": "text", "text": metin})
 
         if not bloklar:
             # Boş cevap (ör. güvenlik filtresi): ajan bunu geçersiz hüküm sayıp insana yükseltir.
