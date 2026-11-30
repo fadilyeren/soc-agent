@@ -1,15 +1,23 @@
 """Ajanın "beyni" olan modeller.
 
-Şimdilik yalnızca SahteModel var: ücretsiz, internetsiz ve her seferinde aynı
-şeyi yapan bir taklit. Gerçek model (Claude Haiku 5.5) sonra buraya ikinci bir
-sınıf olarak eklenecek. İkisi de aynı biçimde cevap verdiği için ajan döngüsü
-hangisiyle konuştuğunu bilmek zorunda kalmayacak.
+- SahteModel: ücretsiz, internetsiz ve her seferinde aynı şeyi yapan bir taklit.
+  Geliştirme ve test için.
+- GeminiModel: gerçek model (Google Gemini, ücretsiz katman).
+
+İkisi de aynı biçimde cevap verdiği için ajan döngüsü (ajan.py) hangisiyle
+konuştuğunu bilmek zorunda kalmaz. Model değiştirmek = bu dosyaya yeni bir sınıf eklemek.
 
 Cevap biçimi (Anthropic API'nin cevabıyla aynı):
     {"stop_reason": "tool_use" veya "end_turn", "content": [blok, blok, ...]}
 """
 
 import json
+import os
+import time
+
+from dotenv import load_dotenv
+
+load_dotenv()  # .env dosyasındaki GEMINI_API_KEY'i ortam değişkeni olarak yükler
 
 
 class SahteModel:
@@ -79,3 +87,137 @@ class SahteModel:
                     if blok.get("type") == "tool_result":
                         bulunanlar.append(blok)
         return bulunanlar
+
+
+class GeminiModel:
+    """Google Gemini ile konuşan gerçek model.
+
+    Ajan döngüsü mesajları Anthropic biçiminde tutuyor. Gemini'nin biçimi farklı
+    olduğu için bu sınıf bir "çevirmen" gibi çalışır:
+    1. Mesaj geçmişini ve araç tanımlarını Gemini biçimine çevirir,
+    2. Gemini'ye gönderir,
+    3. Gelen cevabı yeniden Anthropic biçimine çevirip döner.
+    """
+
+    # Ana model yoğunsa (503), kota dolduysa (429) veya kaldırıldıysa (404) sıradakini dener.
+    MODEL_SIRASI = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.8-flash"]
+
+    def __init__(self):
+        # Kütüphaneyi burada içe aktarıyoruz ki sahte modeli kullanan biri
+        # google-genai kurmadan da projeyi çalıştırabilsin.
+        from google import genai
+        from google.genai import types
+
+        self.types = types
+        self.istemci = genai.Client(
+            api_key=os.environ["GEMINI_API_KEY"],
+            http_options={"timeout": 60000},  # 60 sn içinde cevap gelmezse hata say
+        )
+        self.ad = self.MODEL_SIRASI[0]
+        self.arac_sayaci = 0  # her araç isteğine benzersiz bir id vermek için
+
+    def cevap_ver(self, sistem, mesajlar, araclar):
+        """Sistem talimatı + konuşma geçmişi + araç listesi -> modelin sıradaki adımı."""
+        t = self.types
+        ayarlar = t.GenerateContentConfig(
+            system_instruction=sistem,
+            tools=[t.Tool(function_declarations=[self._arac_cevir(a) for a in araclar])],
+            # Kütüphanenin araçları kendi kendine çalıştırmasını kapatıyoruz:
+            # araçları ajan.py çalıştırır ve her adımı denetim kaydına yazar.
+            automatic_function_calling=t.AutomaticFunctionCallingConfig(disable=True),
+            temperature=0,  # aynı uyarıya mümkün olduğunca aynı cevap (tekrarlanabilirlik)
+        )
+        cevap = self._gonder(self._gecmisi_cevir(mesajlar), ayarlar)
+        return self._cevabi_cevir(cevap)
+
+    # --- Gemini'ye gönderme (tekrar deneme ile) ---
+
+    def _gonder(self, icerik, ayarlar):
+        from google.genai import errors
+
+        for bekleme in (0, 20, 60):  # ücretsiz katman sık sık "yoğun" der; bekleyip tekrar dene
+            if bekleme:
+                print(f"  [model] tüm modeller yoğun, {bekleme} sn bekleniyor")
+                time.sleep(bekleme)
+            for model in self.MODEL_SIRASI:
+                try:
+                    cevap = self.istemci.models.generate_content(
+                        model=model, contents=icerik, config=ayarlar
+                    )
+                    self.ad = model
+                    return cevap
+                except errors.APIError as hata:
+                    if hata.code not in (404, 429, 500, 503):
+                        raise  # beklenmeyen hata: gizlemiyoruz
+                    print(f"  [model] {model}: {hata.code}")
+        raise RuntimeError("Gemini'ye ulaşılamadı (tüm modeller ve denemeler başarısız).")
+
+    # --- Çeviri: Anthropic biçimi -> Gemini biçimi ---
+
+    def _arac_cevir(self, arac):
+        """Anthropic araç tanımı (name, description, input_schema) -> Gemini FunctionDeclaration."""
+        return self.types.FunctionDeclaration(
+            name=arac["name"],
+            description=arac["description"],
+            parameters_json_schema=arac["input_schema"],
+        )
+
+    def _gecmisi_cevir(self, mesajlar):
+        """Mesaj listesini Gemini'nin Content listesine çevirir.
+
+        Gemini'de rol adları "user" ve "model"dir (Anthropic'te "assistant").
+        Araç sonucunu geri verirken aracın ADINI da istediği için, hangi id'nin
+        hangi araca ait olduğunu bir sözlükte tutuyoruz.
+        """
+        t = self.types
+        id_den_ada = {}
+        icerik = []
+        for mesaj in mesajlar:
+            parcalar = []
+            if isinstance(mesaj["content"], str):
+                parcalar.append(t.Part(text=mesaj["content"]))
+            else:
+                for blok in mesaj["content"]:
+                    if blok["type"] == "text":
+                        parcalar.append(t.Part(text=blok["text"]))
+                    elif blok["type"] == "tool_use":
+                        id_den_ada[blok["id"]] = blok["name"]
+                        parcalar.append(t.Part(
+                            function_call=t.FunctionCall(name=blok["name"], args=blok["input"]),
+                            # Gemini 3, kendi araç isteğini geri gönderirken bu imzayı istiyor.
+                            thought_signature=blok.get("imza"),
+                        ))
+                    elif blok["type"] == "tool_result":
+                        parcalar.append(t.Part(function_response=t.FunctionResponse(
+                            name=id_den_ada[blok["tool_use_id"]],
+                            response={"sonuc": json.loads(blok["content"])},
+                        )))
+            rol = "model" if mesaj["role"] == "assistant" else "user"
+            icerik.append(t.Content(role=rol, parts=parcalar))
+        return icerik
+
+    # --- Çeviri: Gemini cevabı -> Anthropic biçimi ---
+
+    def _cevabi_cevir(self, cevap):
+        bloklar = []
+        aday = cevap.candidates[0] if cevap.candidates else None
+        parcalar = (aday.content.parts or []) if aday and aday.content else []
+        for parca in parcalar:
+            if parca.function_call:
+                self.arac_sayaci += 1
+                bloklar.append({
+                    "type": "tool_use",
+                    "id": f"arac_{self.arac_sayaci}",
+                    "name": parca.function_call.name,
+                    "input": dict(parca.function_call.args or {}),
+                    "imza": parca.thought_signature,
+                })
+            elif parca.text and not parca.thought:
+                bloklar.append({"type": "text", "text": parca.text})
+
+        if not bloklar:
+            # Boş cevap (ör. güvenlik filtresi): ajan bunu geçersiz hüküm sayıp insana yükseltir.
+            bloklar.append({"type": "text", "text": ""})
+
+        arac_var = any(b["type"] == "tool_use" for b in bloklar)
+        return {"stop_reason": "tool_use" if arac_var else "end_turn", "content": bloklar}

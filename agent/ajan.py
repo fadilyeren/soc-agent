@@ -14,7 +14,7 @@ import re
 
 import denetim
 from araclar import ARAC_TANIMLARI, araci_calistir
-from modeller import SahteModel
+from modeller import GeminiModel, SahteModel
 from splunk_baglanti import splunk_ara, uyari_tanimlari
 
 # Model en fazla bu kadar tur araç isteyebilir; sonsuz döngüye ve boşa
@@ -101,6 +101,10 @@ def hukmu_dogrula(metin):
 
     Bozuk veya eksik bir hüküm sessizce kabul edilmez; insana yükseltilir.
     """
+    # Modeller JSON'u bazen ```json ... ``` kod bloğu içine yazar; çerçeveyi atıyoruz.
+    metin = metin.strip()
+    if metin.startswith("```"):
+        metin = metin.strip("`").removeprefix("json").strip()
     try:
         hukum = json.loads(metin)
     except json.JSONDecodeError:
@@ -119,8 +123,7 @@ def hukmu_dogrula(metin):
 # ---------------------------------------------------------------------------
 
 # Kullanılabilir modeller: komut satırındaki ad -> modeli üreten sınıf.
-# Gerçek model eklenince buraya "haiku" satırı gelecek.
-MODELLER = {"sahte": SahteModel}
+MODELLER = {"sahte": SahteModel, "gemini": GeminiModel}
 
 ZAMAN_KALIBI = re.compile(r"^-\d+[mhd]$")  # ör. -15m, -24h, -7d
 
